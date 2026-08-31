@@ -1,0 +1,96 @@
+{
+  "ai_token": {
+    "type": "string",
+    "description": "NovelAI Token (必填)",
+    "hint": "登录NovelAI网页版后,从浏览器开发者工具的网络请求里抓取Authorization Token。",
+    "default": ""
+  },
+  "proxy": {
+    "type": "string",
+    "description": "HTTP代理(可选)",
+    "hint": "格式例如 http://127.0.0.1:7890。留空的话,如果你装了梯子插件(astrbot_plugin_ladder)并且已经开启,会自动用梯子的代理。",
+    "default": ""
+  },
+  "auto_ladder": {
+    "type": "bool",
+    "description": "画图时自动开梯子",
+    "hint": "开启后，每次生图/验证 token 前会自动请求梯子插件打开代理，用完自动释放（没人用了梯子会自己关）。需要装 astrbot_plugin_ladder。上面的「代理地址」填了的话，优先用你自己填的，不碰梯子。",
+    "default": true
+  },
+  "ladder_wait_seconds": {
+    "type": "int",
+    "description": "等梯子启动的超时（秒）",
+    "hint": "梯子第一次启动要下载 mihomo 内核，可能十几秒。超时后会直连尝试一次。",
+    "default": 45
+  },
+  "default_model": {
+    "type": "string",
+    "description": "默认模型",
+    "hint": "可选值: nai-diffusion-4-5-full / nai-diffusion-4-5-curated / nai-diffusion-4-full / nai-diffusion-4-curated-preview / nai-diffusion-3 / nai-diffusion-furry-3",
+    "default": "nai-diffusion-4-5-curated"
+  },
+  "preset_uc": {
+    "type": "string",
+    "description": "负面词条预设(可选)",
+    "hint": "生成时如果没有单独指定负面词,会用这个。留空用插件内置默认值(按模型自动选择)。",
+    "default": ""
+  },
+  "quality_words": {
+    "type": "string",
+    "description": "质量词",
+    "hint": "提示词里没检测到 best quality / masterpiece 时自动追加。",
+    "default": "best quality, masterpiece"
+  },
+  "default_artist_string": {
+    "type": "string",
+    "description": "默认画师串(可选)",
+    "hint": "支持NovelAI的权重语法,比如 1.5::artist:xxx::, 0.8::artist:yyy:: 。填了之后每次生成都会自动加在提示词最前面,不用每次重复打。/nai和/nainl时如果你自己在提示词里也写了画师串,两个会拼在一起,不会互相覆盖。",
+    "default": ""
+  },
+  "default_resolution": {
+    "type": "string",
+    "description": "默认分辨率",
+    "hint": "不在指令里写分辨率参数时用这个。可以填预设(竖图/横图/方图)或自定义如 1024x1536。",
+    "default": "竖图"
+  },
+  "default_daily_limit": {
+    "type": "int",
+    "description": "每人每日生成次数上限",
+    "hint": "任何人发指令生成图片都会自动按这个额度计数(不需要手动加白名单),管理员不受此限制。设为0表示不限制。",
+    "default": 20
+  },
+  "admin_qq_list": {
+    "type": "list",
+    "description": "管理员QQ号列表",
+    "hint": "不受每日次数限制,且可以用指令调整别人的额度。",
+    "items": {
+      "type": "string"
+    },
+    "default": []
+  },
+  "nl_enabled": {
+    "type": "bool",
+    "description": "开启自然语言扩写(/nainl)",
+    "hint": "开启后可以直接用中文描述生成,插件会自动调用陆渊本身的模型把描述转换成英文提示词。",
+    "default": true
+  },
+  "nl_provider_id": {
+    "type": "string",
+    "description": "扩写提示词专用模型(可选)",
+    "hint": "留空则直接用陆渊主对话同款模型。可以选一个更便宜/更适合翻译的模型专门做这个工作。",
+    "default": "",
+    "_special": "select_provider"
+  },
+  "llm_tool_enabled": {
+    "type": "bool",
+    "description": "允许AI在聊天中自主画图",
+    "hint": "开启后,陆渊在聊天中可以自己判断要不要画张图发出来,不需要你专门发指令。",
+    "default": true
+  },
+  "image_save_path": {
+    "type": "string",
+    "description": "图片保存路径(可选)",
+    "hint": "留空则不额外保存到本地(只发出去),填了就会同时存一份到这个路径。",
+    "default": ""
+  }
+}

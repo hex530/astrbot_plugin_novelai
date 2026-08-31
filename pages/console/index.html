@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>画室控制台</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   像素风：VGA 调色板 + 硬边框 + 零圆角
+   Zpix 是中文像素字体，字号必须是 12 的倍数才不糊。
+   加载不上就退回等宽字体，界面结构不受影响。
+   ═══════════════════════════════════════════════════════════════ */
+@font-face{
+  font-family:'Zpix';
+  src:url('https://cdn.jsdelivr.net/gh/SolidZORO/zpix-pixel-font@master/dist/Zpix.woff2') format('woff2');
+  font-display:swap;
+}
+:root{
+  --ink:#0d0b1a;        /* 画布底色 */
+  --panel:#241b3d;      /* 面板 */
+  --panel-hi:#33264f;   /* 面板高亮/条纹 */
+  --line:#6b5ba8;       /* 边框线 */
+  --text:#e8e2ff;
+  --dim:#9a8fc4;
+  --brush:#ff6fd8;      /* 主色：颜料粉 */
+  --go:#46e5b7;         /* 通过 */
+  --warn:#ffc24b;
+  --bad:#ff5a72;        /* 失败 */
+  --skip:#4b4266;       /* 跳过 */
+  --px:4px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;border-radius:0!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:'Zpix','Noto Sans SC',ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12px;line-height:1.8;
+  background:var(--ink);color:var(--text);
+  padding:0 0 84px;
+  -webkit-font-smoothing:none;
+  image-rendering:pixelated;
+  min-height:100vh;
+}
+/* 底部扫描线：像素屏的氛围，很轻，不干扰阅读 */
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:999;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px);
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  body::after{display:none}
+}
+
+/* ── 硬像素边框：四条 box-shadow，故意不做圆角 ── */
+.box{
+  background:var(--panel);
+  box-shadow:0 calc(-1*var(--px)) 0 var(--line),0 var(--px) 0 var(--line),
+             calc(-1*var(--px)) 0 0 var(--line),var(--px) 0 0 var(--line);
+  margin:0 var(--px) 16px;padding:12px;
+}
+.box + .box{margin-top:16px}
+
+/* ── 标题栏 ── */
+.titlebar{
+  background:var(--brush);color:var(--ink);
+  padding:8px 12px;display:flex;align-items:center;gap:8px;
+  box-shadow:0 var(--px) 0 var(--line);
+  position:sticky;top:0;z-index:50;
+}
+.titlebar h1{font-size:12px;font-weight:400;letter-spacing:.08em;flex:1}
+.chip{background:var(--ink);color:var(--brush);padding:2px 6px;font-size:12px}
+.dots{display:flex;gap:3px}
+.dots i{width:8px;height:8px;background:var(--ink);display:block}
+
+/* ── 底部标签导航 ── */
+nav{
+  position:fixed;bottom:0;left:0;right:0;z-index:60;display:flex;
+  background:var(--panel);box-shadow:0 calc(-1*var(--px)) 0 var(--line);
+}
+nav button{
+  flex:1;background:none;border:none;color:var(--dim);cursor:pointer;
+  font-family:inherit;font-size:12px;padding:14px 0 16px;letter-spacing:.05em;
+}
+nav button[aria-selected="true"]{color:var(--ink);background:var(--brush)}
+
+section[hidden]{display:none}
+h2{font-size:12px;color:var(--brush);letter-spacing:.1em;margin-bottom:10px}
+h2::before{content:'▍'}
+.sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+
+/* ── 按钮 ── */
+button.btn{
+  font-family:inherit;font-size:12px;cursor:pointer;
+  padding:10px 14px;color:var(--ink);background:var(--brush);border:none;
+  box-shadow:var(--px) var(--px) 0 var(--line);
+  letter-spacing:.06em;
+}
+button.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--line)}
+button.btn.ghost{background:var(--panel-hi);color:var(--text)}
+button.btn.danger{background:var(--bad)}
+button.btn:disabled{background:var(--skip);color:var(--dim);cursor:default;transform:none}
+button.btn:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,nav button:focus-visible{
+  outline:3px solid var(--go);outline-offset:2px
+}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ── 表单 ── */
+label.f{display:block;margin-bottom:12px}
+label.f > span{display:block;color:var(--dim);margin-bottom:4px;letter-spacing:.06em}
+input[type=text],input[type=number],textarea,select{
+  width:100%;font-family:inherit;font-size:12px;line-height:1.8;
+  background:var(--ink);color:var(--text);border:none;padding:9px 10px;
+  box-shadow:inset 0 0 0 2px var(--line);
+}
+textarea{min-height:72px;resize:vertical}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}
+.toggle span{color:var(--text)}
+.sw{width:44px;height:22px;background:var(--ink);box-shadow:inset 0 0 0 2px var(--line);position:relative;cursor:pointer;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:14px;height:16px;background:var(--skip);display:block;transition:left .12s steps(3)}
+.sw[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--go)}
+.sw[aria-checked="true"] i{left:25px;background:var(--go)}
+
+/* ═══ 签名元素：诊断管线 ═══
+   一条竖着的像素管线，每一节是链条上的一环。
+   跑的时候从上往下逐节点亮，断在哪一节，那一节就变红、后面全部灰掉。 */
+.pipe{margin:4px 0 0}
+.node{display:grid;grid-template-columns:24px 1fr;gap:10px;position:relative}
+.node .rail{display:flex;flex-direction:column;align-items:center}
+.node .cell{width:16px;height:16px;background:var(--skip);flex:none;margin-top:4px}
+.node .wire{width:4px;flex:1;min-height:12px;background:var(--skip);margin:2px 0}
+.node:last-child .wire{display:none}
+.node .body{padding-bottom:10px}
+.node .name{letter-spacing:.06em}
+.node .detail{color:var(--dim);font-size:12px}
+.node .hint{color:var(--warn);font-size:12px;margin-top:4px}
+
+.node[data-s="ok"]   .cell{background:var(--go)}
+.node[data-s="ok"]   .wire{background:var(--go)}
+.node[data-s="bad"]  .cell{background:var(--bad)}
+.node[data-s="bad"]  .wire{background:var(--skip)}
+.node[data-s="warn"] .cell{background:var(--warn)}
+.node[data-s="warn"] .wire{background:var(--warn)}
+.node[data-s="skip"] .cell{background:var(--skip)}
+.node[data-s="skip"] .name{color:var(--dim)}
+.node[data-s="run"]  .cell{background:var(--brush);animation:blink .5s steps(2,end) infinite}
+@keyframes blink{50%{background:var(--panel-hi)}}
+
+/* 结论对话框：老游戏的对话框，左上角一个小三角 */
+.verdict{margin-top:12px;padding:12px;background:var(--ink);box-shadow:inset 0 0 0 2px var(--line);position:relative}
+.verdict::before{content:'▶';color:var(--brush);margin-right:6px}
+.verdict.good{box-shadow:inset 0 0 0 2px var(--go)}
+.verdict.bad{box-shadow:inset 0 0 0 2px var(--bad)}
+
+/* ── 形象卡片 ── */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.card{background:var(--panel-hi);box-shadow:0 0 0 2px var(--line);padding:8px;cursor:pointer}
+.card:hover{box-shadow:0 0 0 2px var(--brush)}
+.card .thumb{width:100%;aspect-ratio:1;background:var(--ink);display:flex;align-items:center;justify-content:center;margin-bottom:6px;overflow:hidden}
+.card .thumb img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.card .thumb .ph{color:var(--skip);font-size:24px}
+.card .nm{letter-spacing:.06em;word-break:break-all}
+.card .pv{color:var(--dim);font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* ── 记录列表 ── */
+.rec{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:10px 0;box-shadow:inset 0 -2px 0 var(--panel-hi)}
+.rec:last-child{box-shadow:none}
+.rec .th{width:56px;height:56px;background:var(--ink);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.rec .th img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.rec .meta{color:var(--dim);font-size:12px}
+.tag{display:inline-block;padding:1px 5px;font-size:12px;color:var(--ink);background:var(--go);margin-right:4px}
+.tag.no{background:var(--bad)}
+.tag.gy{background:var(--skip);color:var(--text)}
+
+/* ── 弹层 ── */
+.mask{position:fixed;inset:0;background:rgba(6,4,14,.86);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:24px 0;overflow:auto}
+.mask[hidden]{display:none}
+.modal{width:min(420px,94vw);background:var(--panel);box-shadow:0 0 0 var(--px) var(--line);padding:14px}
+.modal h3{font-size:12px;color:var(--brush);letter-spacing:.1em;margin-bottom:12px}
+.empty{color:var(--dim);text-align:center;padding:28px 12px}
+.empty b{display:block;color:var(--text);margin-bottom:6px}
+#toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:900;background:var(--brush);color:var(--ink);padding:8px 14px;box-shadow:var(--px) var(--px) 0 var(--line)}
+#toast[hidden]{display:none}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;color:var(--dim)}
+.kv b{color:var(--text);font-weight:400;text-align:right;word-break:break-all}
+
+/* ── 分组设置 ── */
+.cfg-search{position:relative;margin-top:10px}
+.cfg-search input{width:100%;padding:9px 30px 9px 10px}
+.cfg-search .clr{position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  cursor:pointer;color:var(--dim);padding:2px 4px}
+.cg{margin:0 var(--px) 16px;background:var(--panel);
+  box-shadow:0 calc(-1*var(--px)) 0 var(--line),0 var(--px) 0 var(--line),
+             calc(-1*var(--px)) 0 0 var(--line),var(--px) 0 0 var(--line)}
+.cg-hd{display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;
+  background:var(--panel-hi);user-select:none}
+.cg-hd .ic{flex:none}
+.cg-hd .nm{flex:1;color:var(--text);letter-spacing:.06em}
+.cg-hd .ct{color:var(--dim);background:var(--ink);padding:1px 6px}
+.cg-hd .cv{color:var(--dim);transition:transform .12s steps(2)}
+.cg-hd.open .cv{transform:rotate(90deg)}
+.cg-bd{display:none;padding:4px 12px 12px}
+.cg-bd.open{display:block}
+.ci{padding:11px 0;box-shadow:inset 0 -2px 0 var(--panel-hi)}
+.ci:last-child{box-shadow:none}
+.ci-hd{display:flex;align-items:baseline;gap:8px}
+.ci-hd .t{flex:1;color:var(--text);letter-spacing:.04em}
+.ci-hd .rst{color:var(--brush);cursor:pointer;flex:none}
+.ci-hd .rst:hover{text-decoration:underline}
+.ci-key{color:var(--skip);font-size:12px}
+.ci input[type=text],.ci input[type=number],.ci textarea,.ci select{margin-top:6px}
+.ci .hint{color:var(--dim);margin-top:5px;line-height:1.7}
+.ci .rec{display:inline-block;background:var(--brush);color:var(--ink);padding:0 5px;margin-right:5px}
+.ci .sw{margin-top:6px}
+.cg-empty{color:var(--dim);padding:12px 0;text-align:center}
+</style>
+  <!-- 显式引入 AstrBot 的 bridge SDK。
+       AstrBot 返回 HTML 时本来会自动注入它，但那是在页面 HTML 之后；
+       本页的脚本是内联的、会立刻执行，那时 window.AstrBotPluginPage 还不存在
+       （官方文档「调试建议」里专门写了这条：bridge 不存在 → 确认脚本在 SDK 注入之后运行）。
+       在自己的脚本之前显式引一次，就能保证同步访问得到。 -->
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
+</head>
+<body>
+
+<header class="titlebar">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <h1>画室控制台</h1>
+  <span class="chip" id="ladder-chip">…</span>
+</header>
+
+<div id="boot" class="box">正在连接插件…</div>
+
+<main id="app" hidden>
+
+  <!-- ═══ 诊断 ═══ -->
+  <section id="tab-diag">
+    <div class="box">
+      <h2>连通性诊断</h2>
+      <p class="sub">从代理一路测到 NovelAI 账号。断在哪一节，那一节就是病因。</p>
+      <div class="row">
+        <button class="btn" id="run-diag">开始检测</button>
+        <button class="btn ghost" id="reload-state">刷新状态</button>
+      </div>
+      <div class="pipe" id="pipe"></div>
+      <div class="verdict" id="verdict" hidden></div>
+    </div>
+    <div class="box">
+      <h2>当前状态</h2>
+      <div id="status-kv"></div>
+    </div>
+  </section>
+
+  <!-- ═══ 角色 ═══ -->
+  <section id="tab-char" hidden>
+    <div class="box">
+      <h2>角色形象</h2>
+      <p class="sub">存好一个形象后，画图时写 <b>@名字</b> 就会自动展开成提示词，有参考图的还会一起当角色参考。</p>
+      <button class="btn" id="add-char">＋ 新建形象</button>
+    </div>
+    <div class="box"><div class="cards" id="cards"></div></div>
+  </section>
+
+  <!-- ═══ 记录 ═══ -->
+  <section id="tab-hist" hidden>
+    <div class="box">
+      <h2>生图记录</h2>
+      <p class="sub">成功和失败都记。失败那条会写清楚报了什么错、当时走没走代理。</p>
+      <div class="row">
+        <button class="btn ghost" id="reload-hist">刷新</button>
+        <button class="btn danger" id="clear-hist">清空记录</button>
+      </div>
+    </div>
+    <div class="box"><div id="recs"></div></div>
+  </section>
+
+  <!-- ═══ 设置 ═══ -->
+  <section id="tab-cfg" hidden>
+    <div class="box">
+      <h2>设置</h2>
+      <p class="sub">按功能分组，每项都标了推荐值和怎么填。改完记得点最下面的保存。</p>
+      <div class="cfg-search">
+        <input type="text" id="cfg-q" placeholder="搜配置名 / 说明 / key…" />
+        <span class="clr" id="cfg-q-clr" title="清空">✕</span>
+      </div>
+    </div>
+    <div id="cfg-groups"></div>
+    <div class="box">
+      <button class="btn" id="save-cfg">保存设置</button>
+      <span class="sub" id="save-tip" style="display:block;margin-top:8px"></span>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="diag" aria-selected="true">诊断</button>
+  <button data-tab="char" aria-selected="false">角色</button>
+  <button data-tab="hist" aria-selected="false">记录</button>
+  <button data-tab="cfg"  aria-selected="false">设置</button>
+</nav>
+
+<!-- 形象编辑弹层 -->
+<div class="mask" id="mask" hidden>
+  <div class="modal">
+    <h3 id="m-title">新建形象</h3>
+    <label class="f"><span>名字（画图时写 @这个名字）</span><input type="text" id="m-name" /></label>
+    <label class="f"><span>提示词 · 画图真正会用到的内容</span><textarea id="m-prompt" placeholder="1girl, long silver hair, red eyes, ..."></textarea></label>
+    <label class="f"><span>描述 · 给自己看的备注</span><textarea id="m-note" placeholder="比如：主角，配色偏冷，别加眼镜"></textarea></label>
+    <label class="f"><span>参考图（可选，会当角色参考图用）</span>
+      <input type="file" id="m-file" accept="image/*" />
+    </label>
+    <div class="card" style="max-width:120px" id="m-preview-wrap" hidden>
+      <div class="thumb"><img id="m-preview" alt="参考图预览" /></div>
+      <button class="btn danger" id="m-rmimg" style="width:100%;padding:6px 0">删掉图</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="m-save">保存</button>
+      <button class="btn ghost" id="m-cancel">取消</button>
+      <button class="btn danger" id="m-del" hidden>删除</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   API 层
+   AstrBot 会往插件页面注入 window.AstrBotPluginPage（postMessage 桥）。
+   有些版本没有，所以这里保留一条直接 fetch 的退路——两条都不通才报错，
+   比只依赖其中一种可靠。
+   ═══════════════════════════════════════════════════════════════ */
+const P = "astrbot_plugin_novelai";
+
+/* ═══════════════════════════════════════════════════════════════
+   API 层：一律走 window.AstrBotPluginPage（AstrBot 注入的 bridge SDK）。
+   之前这里写了个 fetch 兜底，是错的，两个原因：
+     ① 路径猜错了。Dashboard 实际转发到
+        /api/v1/plugins/extensions/<插件名>/<端点>，不是 /api/plugins/...
+     ② 更根本：Page 跑在受限 iframe（allow-scripts allow-forms allow-downloads）里，
+        拿不到 Dashboard 的 cookie / LocalStorage，也不允许绕过 bridge 复用登录态。
+        所以 fetch 无论路径对不对都会 401，兜底反而把"bridge 没就绪"这个真正的
+        病因掩盖成了含糊的网络错误。
+   现在改成：bridge 不存在就直接报清楚，而不是走一条注定失败的路。
+   注意 endpoint 是插件内相对路径（stats / settings/save），不要以 / 开头、
+   不要自己拼 query —— GET 的参数走第二个入参。
+   ═══════════════════════════════════════════════════════════════ */
+function getBridge() {
+  const b = window.AstrBotPluginPage;
+  if (!b || typeof b.apiGet !== "function") {
+    throw new Error("通信桥未就绪（window.AstrBotPluginPage 不存在）");
+  }
+  return b;
+}
+
+async function api(ep, body) {
+  const b = getBridge();
+  const r = body === undefined ? await b.apiGet(ep) : await b.apiPost(ep, body);
+  return unwrap(r);
+}
+
+// bridge 的返回值规则：后端返回 {status:"ok",data:x} 时 resolve 成 x；
+// 返回普通 JSON 时 resolve 成整个 JSON；HTTP 失败或 {status:"error"} 会 reject。
+// 我们后端返回的是 {ok:true,...} 这种普通 JSON，所以这里拿到的是完整对象。
+function unwrap(r) {
+  if (r && r.ok === false) throw new Error(r.error || r.message || "接口返回失败");
+  return r || {};
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), 2400);
+}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+/* ── 标签切换 ── */
+document.querySelectorAll("nav button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+    ["diag","char","hist","cfg"].forEach(t => $("tab-" + t).hidden = (t !== b.dataset.tab));
+    if (b.dataset.tab === "char") loadChars();
+    if (b.dataset.tab === "hist") loadHist();
+  };
+});
+
+/* ── 开关控件 ── */
+function initSwitch(el) {
+  if (!el) return;
+  const flip = () => el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true");
+  el.onclick = flip;
+  el.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
+}
+// 开关控件现在是 buildSettings() 动态生成的，那里会统一 initSwitch，
+// 这里不能再按固定 id 初始化（旧 id 是 c-autoladder，新的是 c-auto_ladder）。
+const swVal = (el) => el.getAttribute("aria-checked") === "true";
+const setSw = (el, v) => el.setAttribute("aria-checked", v ? "true" : "false");
+
+/* ═══ 状态 + 设置 ═══ */
+let STATE = {}, SCHEMA = {};
+
+// 分组：按 key 归类。加新配置项时若前缀已有归属会自动落位，否则进「其他」。
+const CFG_GROUPS = [
+  { id:"net",   ic:"🔌", nm:"账号与网络",       keys:["ai_token","proxy","auto_ladder","ladder_wait_seconds"] },
+  { id:"draw",  ic:"🎨", nm:"出图默认值",       keys:["default_model","default_resolution","default_artist_string","quality_words","preset_uc"] },
+  { id:"perm",  ic:"👤", nm:"权限与额度",       keys:["default_daily_limit","admin_qq_list"] },
+  { id:"ai",    ic:"💬", nm:"自然语言与自主画图", keys:["nl_enabled","nl_provider_id","llm_tool_enabled"] },
+  { id:"store", ic:"📁", nm:"存储",             keys:["image_save_path"] },
+];
+
+// 有些配置项适合下拉而不是自由输入，列在这里
+const CFG_SELECT = {
+  default_resolution: ["竖图", "横图", "方图"],
+};
+
+function recText(d){
+  const v = d.default;
+  if(d.type === "bool") return v ? "推荐 开启" : "推荐 关闭";
+  // description 里标了「必填」的项不能显示成「可留空」——那是自相矛盾的提示
+  if(/必填/.test(String(d.description || ""))) return "必填";
+  if(v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) return "可留空";
+  const sv = Array.isArray(v) ? v.join(", ") : String(v);
+  return sv.length > 32 ? "有内置默认值" : "推荐 " + sv;
+}
+
+// description 里带「(必填)」「(可选)」这类后缀，拆出来当小标记，标题更干净
+function splitDesc(desc){
+  const d = String(desc || "").trim();
+  const m = d.match(/^(.+?)\s*[（(]\s*(必填|可选)\s*[）)]\s*$/);
+  return m ? { title: m[1], tag: m[2] } : { title: d, tag: "" };
+}
+
+function cfgItemHTML(k, d, cur){
+  const id = "c-" + k;
+  let input;
+  if(d.type === "bool"){
+    input = `<div class="sw" id="${id}" role="switch" tabindex="0" aria-checked="${cur ? "true" : "false"}"><i></i></div>`;
+  } else if(CFG_SELECT[k]){
+    input = `<select id="${id}">${CFG_SELECT[k].map(o =>
+      `<option${String(cur) === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  } else if(k === "default_model"){
+    input = `<select id="${id}"></select>`;   // 选项由 loadState 用后端给的模型列表填
+  } else if(d.type === "int" || d.type === "float"){
+    input = `<input type="number" id="${id}" step="${d.type === "float" ? "any" : "1"}" value="${esc(cur ?? "")}" />`;
+  } else if(k === "preset_uc" || k === "default_artist_string"){
+    // 只有这两项是真正的长文本（负面词条一长串、画师串带权重语法），其余单行就够。
+    // 原来按「默认值长度 > 24」判断，会把「质量词」这种一句话的项也变成大文本框，很占地方。
+    input = `<textarea id="${id}">${esc(cur ?? "")}</textarea>`;
+  } else {
+    const ph = k === "ai_token" ? "留空 = 不改动现有 Token"
+             : d.type === "list" ? "多个用逗号分隔" : "";
+    input = `<input type="text" id="${id}" value="${esc(cur ?? "")}" placeholder="${esc(ph)}" />`;
+  }
+  const sp = splitDesc(d.description);
+  const rec = recText(d);
+  return `<div class="ci" data-k="${esc(k)}" data-s="${esc((k + " " + (d.description||"") + " " + (d.hint||"")).toLowerCase())}">
+    <div class="ci-hd">
+      <span class="t">${esc(sp.title || k)}${sp.tag ? ` <span style="color:var(--warn)">${esc(sp.tag)}</span>` : ""}</span>
+      <span class="rst" data-rst="${esc(k)}">恢复推荐值</span>
+    </div>
+    <div class="ci-key">${esc(k)}</div>
+    ${input}
+    <div class="hint"><span class="rec">${esc(rec)}</span>${esc(d.hint || "")}</div>
+  </div>`;
+}
+
+function buildSettings(){
+  const box = $("cfg-groups");
+  if(!box) return;
+  const cfg = STATE.config || {};
+  const known = new Set(CFG_GROUPS.flatMap(g => g.keys));
+  const rest = Object.keys(SCHEMA).filter(k => !known.has(k));
+  const groups = rest.length
+    ? CFG_GROUPS.concat([{ id:"misc", ic:"🧩", nm:"其他", keys:rest }])
+    : CFG_GROUPS;
+
+  box.innerHTML = groups.map(g => {
+    const ks = g.keys.filter(k => SCHEMA[k]);
+    if(!ks.length) return "";
+    return `<div class="cg" data-g="${g.id}">
+      <div class="cg-hd${g.id === "net" ? " open" : ""}" data-tg="1">
+        <span class="ic">${g.ic}</span><span class="nm">${esc(g.nm)}</span>
+        <span class="ct">${ks.length}</span><span class="cv">▶</span>
+      </div>
+      <div class="cg-bd${g.id === "net" ? " open" : ""}">
+        ${ks.map(k => cfgItemHTML(k, SCHEMA[k], cfg[k])).join("")}
+      </div></div>`;
+  }).join("");
+
+  // 默认模型的下拉选项
+  const ms = $("c-default_model");
+  if(ms){
+    ms.innerHTML = (STATE.models || []).map(m =>
+      `<option${m === cfg.default_model ? " selected" : ""}>${esc(m)}</option>`).join("");
+  }
+  box.querySelectorAll(".sw").forEach(initSwitch);
+  box.querySelectorAll("[data-tg]").forEach(hd => hd.onclick = () => {
+    hd.classList.toggle("open");
+    const bd = hd.nextElementSibling; if(bd) bd.classList.toggle("open");
+  });
+  box.querySelectorAll("[data-rst]").forEach(el => el.onclick = () => cfgReset(el.dataset.rst));
+  const q = $("cfg-q");
+  if(q) q.oninput = () => cfgFilter(q.value);
+  const clr = $("cfg-q-clr");
+  if(clr) clr.onclick = () => { q.value = ""; cfgFilter(""); q.focus(); };
+}
+
+function cfgReset(k){
+  const d = SCHEMA[k]; if(!d) return;
+  const el = $("c-" + k); if(!el) return;
+  const v = d.default;
+  if(d.type === "bool") setSw(el, !!v);
+  else if(el.tagName === "SELECT") el.value = v ?? "";
+  else el.value = Array.isArray(v) ? v.join(", ") : (v ?? "");
+}
+
+function cfgFilter(raw){
+  const q = String(raw || "").trim().toLowerCase();
+  document.querySelectorAll("#cfg-groups .cg").forEach(g => {
+    let shown = 0;
+    g.querySelectorAll(".ci").forEach(it => {
+      const hit = !q || (it.dataset.s || "").includes(q);
+      it.style.display = hit ? "" : "none";
+      if(hit) shown++;
+    });
+    const hd = g.querySelector(".cg-hd"), bd = g.querySelector(".cg-bd");
+    g.style.display = shown ? "" : "none";
+    const ct = hd && hd.querySelector(".ct"); if(ct) ct.textContent = shown;
+    if(q){ hd.classList.add("open"); bd.classList.add("open"); }
+  });
+}
+
+function collectSettings(){
+  const out = {};
+  Object.entries(SCHEMA).forEach(([k, d]) => {
+    const el = $("c-" + k);
+    if(!el) return;
+    if(d.type === "bool"){ out[k] = swVal(el); return; }
+    const raw = el.value;
+    if(d.type === "int"){ out[k] = parseInt(raw, 10); if(!Number.isFinite(out[k])) out[k] = d.default ?? 0; }
+    else if(d.type === "float"){ out[k] = parseFloat(raw); if(!Number.isFinite(out[k])) out[k] = d.default ?? 0; }
+    else out[k] = raw;          // list 类型交给后端按逗号切
+  });
+  return out;
+}
+
+async function loadState() {
+  STATE = await api("state");
+  try {
+    const r = await api("schema");
+    SCHEMA = (r && r.schema) ? r.schema : {};
+  } catch(e){ console.warn("[novelai] schema 拉取失败:", e); SCHEMA = {}; }
+
+  const L = STATE.ladder || {};
+  const chip = $("ladder-chip");
+  chip.textContent = !L.installed ? "无梯子" : (L.enabled ? "梯子开" : "梯子关");
+  chip.style.color = !L.installed ? "var(--dim)" : (L.enabled ? "var(--go)" : "var(--warn)");
+
+  const c = STATE.config || {};
+  $("status-kv").innerHTML = [
+    ["梯子插件", L.installed ? "已安装" : "未安装"],
+    ["梯子状态", !L.installed ? "—" : (L.enabled ? `开启中 · ${esc(L.node || "")}` : "关闭")],
+    ["当前代理", esc(L.proxy || (c.proxy || "") || "直连")],
+    ["Token", esc(c.ai_token || "未填")],
+    ["角色形象", (STATE.counts || {}).appearances + " 个"],
+    ["生图记录", (STATE.counts || {}).history + " 条"],
+    ["初始化", STATE.init_error ? `⚠ ${esc(STATE.init_error)}` : "正常"],
+  ].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join("");
+
+  buildSettings();
+}
+
+$("save-cfg").onclick = async () => {
+  const tip = $("save-tip");
+  try {
+    const r = await api("config/save", { config: collectSettings() });
+    const tk = $("c-ai_token"); if(tk) tk.value = "";
+    tip.textContent = r.init_error ? "已保存，但 Token 仍有问题：" + r.init_error : "已保存";
+    toast(r.init_error ? "已保存，但 Token 仍有问题" : "已保存");
+    await loadState();
+  } catch (e) { tip.textContent = "保存失败：" + e.message; toast("保存失败：" + e.message); }
+};
+$("reload-state").onclick = async () => { await loadState(); toast("已刷新"); };
+
+/* ═══ 诊断管线 ═══ */
+const CHAIN = [
+  ["source", "代理来源"], ["ladder", "梯子插件"], ["port", "代理端口"],
+  ["net", "能否出网"], ["nai", "连接 NovelAI"], ["token", "Token 验证"], ["sub", "订阅额度"],
+];
+function drawPipe(steps, runningIdx) {
+  const byId = {};
+  (steps || []).forEach(s => (byId[s.id] = s));
+  $("pipe").innerHTML = CHAIN.map(([id, label], i) => {
+    const s = byId[id];
+    let st = "skip";
+    if (s) st = s.ok === true ? "ok" : s.ok === false ? "bad" : s.ok === "warn" ? "warn" : "skip";
+    else if (runningIdx !== undefined && i === runningIdx) st = "run";
+    return `<div class="node" data-s="${st}">
+      <div class="rail"><span class="cell"></span><span class="wire"></span></div>
+      <div class="body">
+        <div class="name">${esc(label)}</div>
+        ${s && s.detail ? `<div class="detail">${esc(s.detail)}</div>` : ""}
+        ${s && (s.ok === false || s.ok === "warn") && s.hint ? `<div class="hint">→ ${esc(s.hint)}</div>` : ""}
+      </div></div>`;
+  }).join("");
+}
+drawPipe([]);
+
+$("run-diag").onclick = async () => {
+  const btn = $("run-diag");
+  btn.disabled = true; btn.textContent = "检测中…";
+  $("verdict").hidden = true;
+  let i = 0;
+  drawPipe([], 0);
+  const anim = setInterval(() => { i = (i + 1) % CHAIN.length; drawPipe([], i); }, 420);
+  try {
+    const r = await api("diagnose", {});
+    clearInterval(anim);
+    const res = r.result || {};
+    drawPipe(res.steps || []);
+    const v = $("verdict");
+    v.hidden = false;
+    v.className = "verdict " + (res.ok ? "good" : "bad");
+    v.textContent = res.verdict || "没拿到结论";
+  } catch (e) {
+    clearInterval(anim);
+    drawPipe([]);
+    const v = $("verdict");
+    v.hidden = false; v.className = "verdict bad";
+    v.textContent = "诊断没跑起来：" + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "重新检测";
+    loadState();
+  }
+};
+
+/* ═══ 角色形象 ═══ */
+let CHARS = [], editing = null, pendingImg = null, removeImg = false;
+
+async function loadChars() {
+  try {
+    CHARS = (await api("appearances")).items || [];
+  } catch (e) { toast("读取失败：" + e.message); return; }
+  const box = $("cards");
+  if (!CHARS.length) {
+    box.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>还没有角色形象</b>
+      建一个，之后画图写 @名字 就能直接调出来</div>`;
+    return;
+  }
+  box.innerHTML = CHARS.map((c, i) => `
+    <div class="card" data-i="${i}" tabindex="0">
+      <div class="thumb">${c.thumb ? `<img src="${c.thumb}" alt="">` : `<span class="ph">▨</span>`}</div>
+      <div class="nm">@${esc(c.name)}</div>
+      <div class="pv">${esc(c.note || c.prompt)}</div>
+    </div>`).join("");
+  box.querySelectorAll(".card").forEach(el => {
+    const open = () => openModal(CHARS[+el.dataset.i]);
+    el.onclick = open;
+    el.onkeydown = (e) => { if (e.key === "Enter") open(); };
+  });
+}
+
+function openModal(c) {
+  editing = c || null; pendingImg = null; removeImg = false;
+  $("m-title").textContent = c ? "编辑形象" : "新建形象";
+  $("m-name").value = c ? c.name : "";
+  $("m-prompt").value = c ? c.prompt : "";
+  $("m-note").value = c ? (c.note || "") : "";
+  $("m-file").value = "";
+  $("m-del").hidden = !c;
+  const wrap = $("m-preview-wrap");
+  if (c && c.thumb) { $("m-preview").src = c.thumb; wrap.hidden = false; }
+  else wrap.hidden = true;
+  $("mask").hidden = false;
+}
+$("add-char").onclick = () => openModal(null);
+$("m-cancel").onclick = () => ($("mask").hidden = true);
+$("mask").onclick = (e) => { if (e.target === $("mask")) $("mask").hidden = true; };
+
+$("m-file").onchange = () => {
+  const f = $("m-file").files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    pendingImg = fr.result; removeImg = false;
+    $("m-preview").src = fr.result;
+    $("m-preview-wrap").hidden = false;
+  };
+  fr.readAsDataURL(f);
+};
+$("m-rmimg").onclick = () => {
+  pendingImg = null; removeImg = true;
+  $("m-preview-wrap").hidden = true; $("m-file").value = "";
+  toast("保存后图片才真的删掉");
+};
+
+$("m-save").onclick = async () => {
+  const name = $("m-name").value.trim();
+  const prompt = $("m-prompt").value.trim();
+  if (!name) return toast("名字不能空");
+  if (!prompt) return toast("提示词不能空");
+  try {
+    await api("appearance/save", {
+      name, prompt,
+      note: $("m-note").value.trim(),
+      old_name: editing ? editing.name : "",
+      image_b64: pendingImg || "",
+      remove_image: removeImg,
+    });
+    $("mask").hidden = true;
+    toast("已保存 @" + name);
+    await loadChars(); await loadState();
+  } catch (e) { toast("保存失败：" + e.message); }
+};
+
+$("m-del").onclick = async () => {
+  if (!editing) return;
+  try {
+    await api("appearance/delete", { name: editing.name });
+    $("mask").hidden = true;
+    toast("已删除 @" + editing.name);
+    await loadChars(); await loadState();
+  } catch (e) { toast("删除失败：" + e.message); }
+};
+
+/* ═══ 生图记录 ═══ */
+function ts(t) {
+  const d = new Date((t || 0) * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+async function loadHist() {
+  let items = [];
+  try { items = (await api("history")).items || []; }
+  catch (e) { toast("读取失败：" + e.message); return; }
+  const box = $("recs");
+  if (!items.length) {
+    box.innerHTML = `<div class="empty"><b>还没有记录</b>画一张图之后这里就有了</div>`;
+    return;
+  }
+  box.innerHTML = items.map(h => `
+    <div class="rec">
+      <div class="th">${h.thumb ? `<img src="${h.thumb}" alt="">` : `<span style="color:var(--skip)">${h.ok ? "▨" : "✕"}</span>`}</div>
+      <div>
+        <div>
+          <span class="tag ${h.ok ? "" : "no"}">${h.ok ? "成功" : "失败"}</span>
+          <span class="tag gy">${esc(h.mode || "")}</span>
+          <span class="tag gy">${h.proxy_used ? "走代理" : "直连"}</span>
+        </div>
+        <div class="meta">${ts(h.ts)} · ${esc(h.model || "")}</div>
+        <div class="meta">${esc((h.prompt || "").slice(0, 90))}</div>
+        ${h.error ? `<div class="hint" style="color:var(--bad)">${esc(h.error)}</div>` : ""}
+      </div>
+    </div>`).join("");
+}
+$("reload-hist").onclick = () => { loadHist(); toast("已刷新"); };
+$("clear-hist").onclick = async () => {
+  try { await api("history/clear", {}); toast("已清空"); await loadHist(); await loadState(); }
+  catch (e) { toast("清空失败：" + e.message); }
+};
+
+/* ═══ 启动 ═══ */
+(async () => {
+  const boot = $("boot");
+  try {
+    const b = getBridge();
+    // 必须先等父页面把上下文发过来，再调任何接口
+    if (b.ready) await b.ready();
+    await loadState();
+    boot.hidden = true;
+    $("app").hidden = false;
+  } catch (e) {
+    const hasBridge = !!(window.AstrBotPluginPage && window.AstrBotPluginPage.apiGet);
+    boot.innerHTML = `连不上插件接口：${esc(e.message)}<br><br>` + (hasBridge
+      ? `<span style="color:var(--dim)">通信桥是好的，是某个接口报错了。
+         看 AstrBot 日志里 [NovelAI] 开头的行，把报错发出来更好定位。</span>`
+      : `<span style="color:var(--dim)">通信桥没加载起来。这个页面要在
+         AstrBot WebUI 的「插件 → 本插件 → 页面」里打开，不能直接输网址访问
+         （Page 必须跑在 WebUI 的 iframe 里才拿得到通信桥）。<br>
+         如果就是从 WebUI 打开的还这样，看启动日志里有没有
+         「[NovelAI] 控制台已就绪」这一行。</span>`);
+  }
+})();
+</script>
+</body>
+</html>
