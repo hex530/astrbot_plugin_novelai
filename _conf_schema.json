@@ -71,20 +71,20 @@
   "nl_enabled": {
     "type": "bool",
     "description": "开启自然语言扩写(/nainl)",
-    "hint": "开启后可以直接用中文描述生成,插件会自动调用陆渊本身的模型把描述转换成英文提示词。",
+    "hint": "开启后可以直接用中文描述生成,插件会自动调用主对话模型把描述转换成英文提示词。",
     "default": true
   },
   "nl_provider_id": {
     "type": "string",
     "description": "扩写提示词专用模型(可选)",
-    "hint": "留空则直接用陆渊主对话同款模型。可以选一个更便宜/更适合翻译的模型专门做这个工作。",
+    "hint": "留空则直接使用主对话同款模型。可以选一个更便宜/更适合翻译的模型专门做这个工作。",
     "default": "",
     "_special": "select_provider"
   },
   "llm_tool_enabled": {
     "type": "bool",
     "description": "允许AI在聊天中自主画图",
-    "hint": "开启后,陆渊在聊天中可以自己判断要不要画张图发出来,不需要你专门发指令。",
+    "hint": "开启后,AI 在聊天中可以自己判断要不要画张图发出来,不需要你专门发指令。",
     "default": true
   },
   "image_save_path": {

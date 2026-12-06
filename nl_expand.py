@@ -1,7 +1,7 @@
 """
 自然语言提示词扩写。
 不依赖额外的OpenRouter等外部LLM API,直接用AstrBot本身已经配置好的模型
-(默认用陆渊主对话同款模型,也可以在配置里单独指定一个provider_id用更便宜的模型)。
+(默认用主对话同款模型,也可以在配置里单独指定一个provider_id用更便宜的模型)。
 """
 
 from __future__ import annotations

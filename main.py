@@ -1,11 +1,11 @@
 """
 astrbot_plugin_novelai
-NovelAI 生图插件(主人自己的版本)
+NovelAI 生图插件
 
 核心生成逻辑(nai_api.py / nai_models.py / constants.py / parser.py / image_utils.py)
 沿用自参考插件 astrbot_plugin_novelai_img_generation(作者 NeoBerekov,已修复其中两个bug),
 这部分是已经调通的NovelAI API细节,直接复用避免重新踩坑。
-配置(AstrBot WebUI) / 指令 / 权限 / 自然语言扩写(用陆渊自己的模型) / 梯子代理联动
+配置(AstrBot WebUI) / 指令 / 权限 / 自然语言扩写(用主对话模型) / 梯子代理联动
 都是重新写的。
 """
 
@@ -36,7 +36,7 @@ from .parser import ParseError, parse_generation_message
 LOG = "[NovelAI]"
 
 
-@register("astrbot_plugin_novelai", "主人", "NovelAI 生图插件", "1.1.3")
+@register("astrbot_plugin_novelai", "夕小柠", "NovelAI 生图插件", "1.1.4")
 class NovelAIPlugin(Star):
     def __init__(self, context: Context, config=None):
         super().__init__(context)
@@ -1013,7 +1013,7 @@ class NovelAIPlugin(Star):
             "文字开头写「接着」或「继续」(比如 /nai 接着 换个发色) = 在上一张生成图的基础上继续画\n"
             "/nai清空参考 - 清掉「接着」模式记住的那张图\n"
             "文字开头写「纯净」(比如 /nai 纯净 1boy, casual) = 这次跳过默认画师串\n"
-            "用 @名称 开头可以引用保存好的固定样貌,比如 /nai @陆渊 在花园里晒太阳\n"
+            "用 @名称 开头可以引用保存好的固定样貌,比如 /nai @示例角色 在花园里晒太阳\n"
             "/nai样貌 设置 时如果附带一张图,会连图一起存(以后引用时自动当角色参考图用,外观更稳)\n"
             "/nai样貌 - 管理固定样貌预设(发 /nai样貌 帮助 看详细用法)\n"
             "/nai模型 - 查看可用模型\n"
@@ -1021,7 +1021,7 @@ class NovelAIPlugin(Star):
             "/nai限额 <QQ> [次数] - (管理员)查看/设置额度\n"
             "/nai状态 - 查看插件本地配置是否读取正常\n"
             "/nai验证 - 真正问NovelAI官方这个token有没有效(不耗费次数)\n"
-            "另外陆渊在聊天里也可能自己判断要不要画图发给你,甚至自己记住某个角色的样貌"
+            "另外 AI 在聊天里也可能自己判断要不要画图发给你,甚至自己记住某个角色的样貌"
         )
         yield event.plain_result(text)
 
